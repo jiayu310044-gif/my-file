@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>可愛打地鼠大作戰</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入圓潤可愛的繁體中文字型 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 全域字型與防選取設定，提升遊戲手感 */
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            background: linear-gradient(135deg, #d8f3dc 0%, #b7e4c7 50%, #95d5b2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 遊戲草地底板立體感 */
+        .grass-board {
+            background: linear-gradient(180deg, #74c69d 0%, #52b788 100%);
+            box-shadow: 0 12px 0 #40916c, 0 20px 30px rgba(0, 0, 0, 0.15);
+            border: 4px solid #ffffff;
+        }
+
+        /* 地鼠洞穴 */
+        .hole-container {
+            position: relative;
+            aspect-ratio: 1 / 1;
+            overflow: hidden;
+            border-radius: 50%;
+            /* 洞穴陰影與土壤層次 */
+            background: radial-gradient(circle at 50% 65%, #3a2314 0%, #5c3a21 55%, #7a5230 100%);
+            box-shadow: inset 0 12px 16px rgba(0, 0, 0, 0.6), 0 6px 0 rgba(255, 255, 255, 0.25);
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 洞口前方草皮遮罩，讓地鼠看起來像是從土裡鑽出來 */
+        .hole-front-lip {
+            position: absolute;
+            bottom: -4px;
+            left: 0;
+            width: 100%;
+            height: 28%;
+            background: linear-gradient(180deg, #52b788 0%, #40916c 100%);
+            border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+            border-top: 3px solid #95d5b2;
+            pointer-events: none;
+            z-index: 20;
+            box-shadow: 0 -2px 6px rgba(0,0,0,0.2);
+        }
+
+        /* 地鼠/炸彈角色容器 */
+        .mole-entity {
+            position: absolute;
+            bottom: -100%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 82%;
+            height: 88%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            transition: bottom 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        /* 冒出狀態 */
+        .hole-container.active .mole-entity {
+            bottom: 8%;
+            pointer-events: auto;
+        }
+
+        /* 被點擊時的彈跳縮小消失動畫 */
+        .hole-container.whacked .mole-entity {
+            animation: whackPop 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            pointer-events: none;
+        }
+
+        @keyframes whackPop {
+            0% {
+                bottom: 8%;
+                transform: translateX(-50%) scale(1);
+                opacity: 1;
+            }
+            35% {
+                bottom: 22%;
+                transform: translateX(-50%) scale(1.18, 0.82);
+                opacity: 1;
+            }
+            100% {
+                bottom: -20%;
+                transform: translateX(-50%) scale(0.2);
+                opacity: 0;
+            }
+        }
+
+        /* 金色地鼠微光呼吸效果 */
+        .golden-glow {
+            filter: drop-shadow(0 0 8px rgba(255, 215, 0, 0.9));
+            animation: goldenPulse 0.6s infinite alternate;
+        }
+
+        @keyframes goldenPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.06); }
+        }
+
+        /* 浮動加分提示 */
+        .floating-score {
+            position: absolute;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            font-weight: 900;
+            font-size: 1.75rem;
+            pointer-events: none;
+            z-index: 50;
+            text-shadow: 0 3px 0 rgba(0, 0, 0, 0.25), -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff, 2px 2px 0 #fff;
+            animation: floatUpFade 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes floatUpFade {
+            0% {
+                opacity: 0;
+                transform: translate(-50%, 10px) scale(0.5);
+            }
+            20% {
+                opacity: 1;
+                transform: translate(-50%, -10px) scale(1.25);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(-50%, -65px) scale(1);
+            }
+        }
+
+        /* 按鈕可愛立體效果 */
+        .cute-btn {
+            transition: all 0.1s ease;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+        }
+        .cute-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.15);
+        }
+
+        /* 畫面微震動效果（踩到炸彈時） */
+        .shake-board {
+            animation: boardShake 0.35s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes boardShake {
+            10%, 90% { transform: translate3d(-3px, 0, 0); }
+            20%, 80% { transform: translate3d(5px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+            40%, 60% { transform: translate3d(6px, 0, 0); }
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-3 sm:p-6">
+
+    <!-- 主遊戲容器 -->
+    <div class="w-full max-w-md mx-auto flex flex-col gap-4">
+        
+        <!-- 頂部標題與音效開關 -->
+        <div class="flex items-center justify-between px-2">
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-black text-emerald-900 tracking-wide drop-shadow-sm flex items-center gap-2">
+                    <span>🐹</span> 打地鼠大作戰
+                </h1>
+                <p class="text-xs sm:text-sm font-medium text-emerald-800/80 mt-0.5">點擊地鼠拿高分，小心炸彈！</p>
+            </div>
+            
+            <!-- 靜音切換按鈕 -->
+            <button id="muteBtn" aria-label="切換音效" class="cute-btn bg-white hover:bg-emerald-50 text-emerald-700 p-3 rounded-2xl border-2 border-emerald-200 flex items-center justify-center cursor-pointer">
+                <span id="muteIcon" class="text-xl leading-none">🔊</span>
+            </button>
+        </div>
+
+        <!-- 記分板狀態列 -->
+        <div class="grid grid-cols-3 gap-2 sm:gap-3">
+            <!-- 目前分數 -->
+            <div class="bg-white/95 rounded-2xl p-2.5 sm:p-3 text-center shadow-md border-2 border-emerald-200">
+                <div class="text-[11px] sm:text-xs font-bold text-emerald-600 uppercase tracking-wider">目前分數</div>
+                <div id="scoreDisplay" class="text-2xl sm:text-3xl font-black text-emerald-900 leading-tight mt-0.5">0</div>
+            </div>
+            
+            <!-- 剩餘時間 -->
+            <div id="timerBox" class="bg-white/95 rounded-2xl p-2.5 sm:p-3 text-center shadow-md border-2 border-amber-200 transition-colors">
+                <div class="text-[11px] sm:text-xs font-bold text-amber-600 uppercase tracking-wider">剩餘時間</div>
+                <div id="timeDisplay" class="text-2xl sm:text-3xl font-black text-amber-600 leading-tight mt-0.5">30<span class="text-sm font-bold ml-0.5">s</span></div>
+            </div>
+            
+            <!-- 最高紀錄 -->
+            <div class="bg-white/95 rounded-2xl p-2.5 sm:p-3 text-center shadow-md border-2 border-purple-200">
+                <div class="text-[11px] sm:text-xs font-bold text-purple-600 uppercase tracking-wider">最高紀錄</div>
+                <div id="highScoreDisplay" class="text-2xl sm:text-3xl font-black text-purple-800 leading-tight mt-0.5">0</div>
+            </div>
+        </div>
+
+        <!-- 圖例說明小標籤 -->
+        <div class="flex items-center justify-center gap-3 sm:gap-4 text-xs sm:text-sm font-bold text-emerald-900 bg-white/60 backdrop-blur-sm py-2 px-3 rounded-full shadow-sm">
+            <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full bg-amber-600"></span> 普通 +10</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full bg-yellow-400 ring-2 ring-yellow-200"></span> 金色 +30</span>
+            <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 rounded-full bg-slate-800"></span> 炸彈 -20</span>
+        </div>
+
+        <!-- 3x3 草地洞穴遊戲區 -->
+        <div id="gameBoard" class="grass-board rounded-[2rem] p-4 sm:p-5 relative">
+            <div class="grid grid-cols-3 gap-3 sm:gap-4" id="gridContainer">
+                <!-- 由 JavaScript 動態生成 9 個洞穴 -->
+            </div>
+
+            <!-- 遊戲開始前覆蓋層 -->
+            <div id="startOverlay" class="absolute inset-0 bg-emerald-900/55 backdrop-blur-[2px] rounded-[1.8rem] flex flex-col items-center justify-center z-30 p-6 text-center transition-opacity duration-300">
+                <div class="text-6xl mb-3 animate-bounce">🔨</div>
+                <h2 class="text-2xl sm:text-3xl font-black text-white drop-shadow-md mb-2">準備好了嗎？</h2>
+                <p class="text-emerald-50 text-sm sm:text-base font-medium mb-6">限時 30 秒，挑戰你的反應速度！</p>
+                <button id="startBtn" class="cute-btn bg-amber-400 hover:bg-amber-300 text-amber-950 font-black text-xl px-10 py-3.5 rounded-full border-2 border-white cursor-pointer">
+                    開始遊戲
+                </button>
+            </div>
+
+            <!-- 遊戲結束結算覆蓋層 -->
+            <div id="endOverlay" class="hidden absolute inset-0 bg-emerald-950/75 backdrop-blur-sm rounded-[1.8rem] flex flex-col items-center justify-center z-30 p-6 text-center">
+                <div class="bg-white rounded-3xl p-6 w-full max-w-xs shadow-2xl border-4 border-amber-300">
+                    <div id="endEmoji" class="text-5xl mb-2">🎉</div>
+                    <h2 class="text-2xl font-black text-emerald-900 mb-1">時間到！</h2>
+                    
+                    <div id="newRecordBadge" class="hidden inline-block bg-purple-100 text-purple-700 text-xs font-black px-3 py-1 rounded-full mb-3 border border-purple-200">
+                        🏆 刷新最高紀錄！
+                    </div>
+
+                    <div class="bg-emerald-50 rounded-2xl p-4 my-3 border-2 border-emerald-100">
+                        <div class="text-xs font-bold text-emerald-600 mb-1">本局最終得分</div>
+                        <div id="finalScoreDisplay" class="text-5xl font-black text-emerald-900">0</div>
+                    </div>
+
+                    <div class="flex justify-center gap-4 text-xs font-bold text-slate-500 mb-5">
+                        <span>命中地鼠: <strong id="hitCountDisplay" class="text-emerald-600">0</strong></span>
+                        <span>誤觸炸彈: <strong id="bombCountDisplay" class="text-rose-500">0</strong></span>
+                    </div>
+
+                    <button id="restartBtn" class="cute-btn w-full bg-emerald-500 hover:bg-emerald-400 text-white font-black text-lg py-3 rounded-full border-2 border-emerald-300 cursor-pointer">
+                        再玩一次
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部簡單提示 -->
+        <p class="text-center text-xs font-medium text-emerald-800/70">
+            支援滑鼠點擊與手機觸控 • 紀錄自動保存於瀏覽器
+        </p>
+    </div>
+
+    <script>
+        /**
+         * SVG 可愛角色素材定義（無外部圖片依賴，確保極速載入且清晰）
+         */
+        const SVG_ASSETS = {
+            // 普通可愛地鼠 (+10)
+            normal: `
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <!-- 耳朵 -->
+                    <circle cx="28" cy="30" r="10" fill="#8D5B3C" stroke="#5C3A21" stroke-width="3"/>
+                    <circle cx="28" cy="30" r="5" fill="#F4A29E"/>
+                    <circle cx="72" cy="30" r="10" fill="#8D5B3C" stroke="#5C3A21" stroke-width="3"/>
+                    <circle cx="72" cy="30" r="5" fill="#F4A29E"/>
+                    <!-- 身體 -->
+                    <path d="M 20 100 L 20 55 C 20 22, 80 22, 80 55 L 80 100 Z" fill="#A46B47" stroke="#5C3A21" stroke-width="3.5"/>
+                    <!-- 淺色肚子 -->
+                    <ellipse cx="50" cy="85" rx="22" ry="18" fill="#E6C2A3"/>
+                    <!-- 腮紅 -->
+                    <ellipse cx="32" cy="58" rx="6" ry="3.5" fill="#FF8FA3" opacity="0.8"/>
+                    <ellipse cx="68" cy="58" rx="6" ry="3.5" fill="#FF8FA3" opacity="0.8"/>
+                    <!-- 眼睛 -->
+                    <circle cx="38" cy="48" r="5" fill="#2B1B12"/>
+                    <circle cx="36.5" cy="46.5" r="1.8" fill="#FFFFFF"/>
+                    <circle cx="62" cy="48" r="5" fill="#2B1B12"/>
+                    <circle cx="60.5" cy="46.5" r="1.8" fill="#FFFFFF"/>
+                    <!-- 鼻子與門牙 -->
+                    <ellipse cx="50" cy="55" rx="6" ry="4" fill="#FF758F"/>
+                    <path d="M 45 60 Q 50 65 55 60" fill="none" stroke="#5C3A21" stroke-width="2.5" stroke-linecap="round"/>
+                    <rect x="46.5" y="61" width="7" height="7" rx="1.5" fill="#FFFFFF" stroke="#5C3A21" stroke-width="1.5"/>
+                    <line x1="50" y1="61" x2="50" y2="68" stroke="#5C3A21" stroke-width="1.2"/>
+                </svg>
+            `,
+            // 金色幸運地鼠 (+30)
+            golden: `
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible golden-glow">
+                    <!-- 小皇冠 -->
+                    <path d="M 34 26 L 38 12 L 50 20 L 62 12 L 66 26 Z" fill="#FFD700" stroke="#B8860B" stroke-width="2.5" stroke-linejoin="round"/>
+                    <circle cx="50" cy="18" r="2.5" fill="#FF4D4D"/>
+                    <!-- 耳朵 -->
+                    <circle cx="28" cy="34" r="10" fill="#F59E0B" stroke="#92400E" stroke-width="3"/>
+                    <circle cx="28" cy="34" r="5" fill="#FEF08A"/>
+                    <circle cx="72" cy="34" r="10" fill="#F59E0B" stroke="#92400E" stroke-width="3"/>
+                    <circle cx="72" cy="34" r="5" fill="#FEF08A"/>
+                    <!-- 身體 -->
+                    <path d="M 20 100 L 20 55 C 20 22, 80 22, 80 55 L 80 100 Z" fill="#FACC15" stroke="#B45309" stroke-width="3.5"/>
+                    <!-- 肚子 -->
+                    <ellipse cx="50" cy="85" rx="22" ry="18" fill="#FEF9C3"/>
+                    <!-- 星星眼 -->
+                    <path d="M 38 42 L 40 46 L 44 46.5 L 41 49.5 L 41.8 53.5 L 38 51.5 L 34.2 53.5 L 35 49.5 L 32 46.5 L 36 46 Z" fill="#B45309"/>
+                    <path d="M 62 42 L 64 46 L 68 46.5 L 65 49.5 L 65.8 53.5 L 62 51.5 L 58.2 53.5 L 59 49.5 L 56 46.5 L 60 46 Z" fill="#B45309"/>
+                    <!-- 腮紅 -->
+                    <ellipse cx="30" cy="58" rx="6" ry="3.5" fill="#FB7185" opacity="0.8"/>
+                    <ellipse cx="70" cy="58" rx="6" ry="3.5" fill="#FB7185" opacity="0.8"/>
+                    <!-- 鼻子與笑臉 -->
+                    <ellipse cx="50" cy="56" rx="6" ry="4" fill="#EF4444"/>
+                    <path d="M 43 62 Q 50 70 57 62" fill="none" stroke="#92400E" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+            `,
+            // 可愛搗蛋炸彈 (-20)
+            bomb: `
+                <svg viewBox="0 0 100 100" class="w-full h-full overflow-visible">
+                    <!-- 引線與火花 -->
+                    <path d="M 50 28 Q 52 14 66 14" fill="none" stroke="#5C3A21" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="68" cy="14" r="7" fill="#FF595E"/>
+                    <circle cx="68" cy="14" r="4" fill="#FFCA3A"/>
+                    <!-- 炸彈金屬頭 -->
+                    <rect x="40" y="25" width="20" height="10" rx="3" fill="#64748B" stroke="#1E293B" stroke-width="3"/>
+                    <!-- 炸彈主體 -->
+                    <circle cx="50" cy="64" r="32" fill="#334155" stroke="#0F172A" stroke-width="4"/>
+                    <!-- 反光 -->
+                    <path d="M 32 48 Q 36 42 42 42" fill="none" stroke="#94A3B8" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+                    <!-- 壞壞表情 -->
+                    <path d="M 34 58 L 44 64" stroke="#F8FAFC" stroke-width="3.5" stroke-linecap="round"/>
+                    <path d="M 66 58 L 56 64" stroke="#F8FAFC" stroke-width="3.5" stroke-linecap="round"/>
+                    <circle cx="39" cy="66" r="3.5" fill="#FF595E"/>
+                    <circle cx="61" cy="66" r="3.5" fill="#FF595E"/>
+                    <path d="M 42 78 Q 50 72 58 78" fill="none" stroke="#F8FAFC" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+            `
+        };
+
+        /**
+         * 遊戲音效系統（使用 Web Audio API 合成可愛音效，免外部音檔）
+         */
+        class SoundEffect {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            // 確保在使用者互動後初始化 AudioContext
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            // 播放普通地鼠音效（可愛的「波」聲）
+            playPop() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(680, now + 0.12);
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+
+            // 播放金色地鼠音效（閃亮雙音）
+            playGolden() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [587.33, 880, 1174.66]; // D5, A5, D6
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    const start = now + idx * 0.05;
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.2, start);
+                    gain.gain.exponentialRampToValueAtTime(0.01, start + 0.18);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.2);
+                });
+            }
+
+            // 播放炸彈音效（低沉震動音）
+            playBomb() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.28);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.32);
+            }
+
+            // 播放遊戲結束音效
+            playGameOver() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+                notes.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    const start = now + idx * 0.1;
+                    osc.frequency.setValueAtTime(freq, start);
+                    gain.gain.setValueAtTime(0.18, start);
+                    gain.gain.exponentialRampToValueAtTime(0.01, start + 0.3);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + 0.32);
+                });
+            }
+        }
+
+        /**
+         * 遊戲核心狀態與 DOM 元素
+         */
+        const sfx = new SoundEffect();
+        const STORAGE_KEY = 'cute_whack_a_mole_highscore_v1';
+        const GAME_DURATION = 30; // 秒
+
+        let score = 0;
+        let timeLeft = GAME_DURATION;
+        let highScore = 0;
+        let hitCount = 0;
+        let bombCount = 0;
+        let isPlaying = false;
+        let timerInterval = null;
+        let spawnTimeout = null;
+        let lastHoleIndex = -1;
+
+        // 紀錄 9 個洞穴的狀態
+        const holes = [];
+
+        const gridContainer = document.getElementById('gridContainer');
+        const gameBoard = document.getElementById('gameBoard');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const timeDisplay = document.getElementById('timeDisplay');
+        const timerBox = document.getElementById('timerBox');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const startOverlay = document.getElementById('startOverlay');
+        const endOverlay = document.getElementById('endOverlay');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const muteIcon = document.getElementById('muteIcon');
+        const finalScoreDisplay = document.getElementById('finalScoreDisplay');
+        const hitCountDisplay = document.getElementById('hitCountDisplay');
+        const bombCountDisplay = document.getElementById('bombCountDisplay');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+        const endEmoji = document.getElementById('endEmoji');
+
+        /**
+         * 初始化遊戲畫面與讀取最高分
+         */
+        function init() {
+            // 讀取 localStorage 最高分
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    highScore = parseInt(saved, 10) || 0;
+                }
+            } catch (e) {
+                highScore = 0;
+            }
+            highScoreDisplay.textContent = highScore;
+
+            // 動態建立 3x3 洞穴
+            gridContainer.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                const holeEl = document.createElement('div');
+                holeEl.className = 'hole-container';
+                holeEl.dataset.index = i;
+
+                const entityEl = document.createElement('div');
+                entityEl.className = 'mole-entity';
+                
+                const lipEl = document.createElement('div');
+                lipEl.className = 'hole-front-lip';
+
+                holeEl.appendChild(entityEl);
+                holeEl.appendChild(lipEl);
+
+                // 同時支援滑鼠點擊與手機觸控，使用 pointerdown 獲得最低延遲手感
+                holeEl.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    handleWhack(i);
+                });
+
+                gridContainer.appendChild(holeEl);
+                holes.push({
+                    el: holeEl,
+                    entityEl: entityEl,
+                    type: null,      // 'normal' | 'golden' | 'bomb' | null
+                    active: false,
+                    hideTimer: null
+                });
+            }
+
+            // 綁定按鈕事件
+            startBtn.addEventListener('click', startGame);
+            restartBtn.addEventListener('click', startGame);
+            muteBtn.addEventListener('click', () => {
+                sfx.init();
+                const isMuted = sfx.toggleMute();
+                muteIcon.textContent = isMuted ? '🔇' : '🔊';
+            });
+        }
+
+        /**
+         * 開始新的一局遊戲
+         */
+        function startGame() {
+            sfx.init();
+            score = 0;
+            timeLeft = GAME_DURATION;
+            hitCount = 0;
+            bombCount = 0;
+            isPlaying = true;
+            lastHoleIndex = -1;
+
+            // 重置介面
+            updateScoreUI();
+            updateTimeUI();
+            startOverlay.classList.add('hidden');
+            endOverlay.classList.add('hidden');
+            timerBox.classList.remove('bg-rose-100', 'border-rose-400');
+
+            // 清空所有洞穴
+            holes.forEach(h => clearHole(h));
+
+            // 啟動倒數計時器
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                updateTimeUI();
+
+                // 最後 5 秒提示警告色
+                if (timeLeft <= 5 && timeLeft > 0) {
+                    timerBox.classList.add('bg-rose-100', 'border-rose-400');
+                }
+
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+
+            // 開始生成地鼠
+            scheduleNextSpawn();
+        }
+
+        /**
+         * 排程下一隻地鼠出現（隨時間推移速度變快）
+         */
+        function scheduleNextSpawn() {
+            if (!isPlaying) return;
+
+            // 計算進度 0 (剛開始) -> 1 (即將結束)
+            const progress = (GAME_DURATION - timeLeft) / GAME_DURATION;
+
+            // 出現間隔從 ~900ms 逐漸加快至 ~450ms
+            const minDelay = Math.max(320, 650 - progress * 300);
+            const maxDelay = Math.max(550, 1050 - progress * 450);
+            const delay = Math.random() * (maxDelay - minDelay) + minDelay;
+
+            spawnTimeout = setTimeout(() => {
+                if (!isPlaying) return;
+                spawnEntity(progress);
+                scheduleNextSpawn();
+            }, delay);
+        }
+
+        /**
+         * 在隨機空洞中生成一隻角色
+         */
+        function spawnEntity(progress) {
+            // 篩選出目前空閒且不是上一個出現的洞穴
+            const available = holes
+                .map((h, idx) => (!h.active ? idx : -1))
+                .filter(idx => idx !== -1 && idx !== lastHoleIndex);
+
+            if (available.length === 0) return;
+
+            const index = available[Math.floor(Math.random() * available.length)];
+            lastHoleIndex = index;
+            const hole = holes[index];
+
+            // 決定出現的角色類型機率
+            // 普通地鼠: 65%, 炸彈: 20%, 金色地鼠: 15%
+            const rand = Math.random();
+            let type = 'normal';
+            if (rand < 0.15) {
+                type = 'golden';
+            } else if (rand < 0.35) {
+                type = 'bomb';
+            }
+
+            hole.type = type;
+            hole.active = true;
+            hole.entityEl.innerHTML = SVG_ASSETS[type];
+            hole.el.classList.remove('whacked');
+            hole.el.classList.add('active');
+
+            // 停留時間也隨進度稍微縮短，金色地鼠停留較短增加挑戰性
+            let duration = Math.max(600, 1250 - progress * 480);
+            if (type === 'golden') duration *= 0.8;
+            if (type === 'bomb') duration *= 0.9;
+
+            clearTimeout(hole.hideTimer);
+            hole.hideTimer = setTimeout(() => {
+                clearHole(hole);
+            }, duration);
+        }
+
+        /**
+         * 處理玩家點擊/觸控洞穴
+         */
+        function handleWhack(index) {
+            if (!isPlaying) return;
+            const hole = holes[index];
+            if (!hole.active || !hole.type) return;
+
+            // 立即標記為無效，防止連點重複加分
+            const hitType = hole.type;
+            hole.active = false;
+            hole.type = null;
+            clearTimeout(hole.hideTimer);
+
+            hole.el.classList.remove('active');
+            hole.el.classList.add('whacked');
+
+            // 根據類型結算分數與回饋
+            if (hitType === 'normal') {
+                score += 10;
+                hitCount++;
+                sfx.playPop();
+                showFloatingText(hole.el, '+10', '#16a34a');
+            } else if (hitType === 'golden') {
+                score += 30;
+                hitCount++;
+                sfx.playGolden();
+                showFloatingText(hole.el, '+30', '#eab308');
+            } else if (hitType === 'bomb') {
+                score = Math.max(0, score - 20);
+                bombCount++;
+                sfx.playBomb();
+                showFloatingText(hole.el, '-20', '#ef4444');
+                triggerBoardShake();
+            }
+
+            updateScoreUI();
+        }
+
+        /**
+         * 顯示浮動加分提示
+         */
+        function showFloatingText(container, text, color) {
+            const floatEl = document.createElement('div');
+            floatEl.className = 'floating-score';
+            floatEl.textContent = text;
+            floatEl.style.color = color;
+            container.appendChild(floatEl);
+
+            setTimeout(() => {
+                if (floatEl.parentNode) {
+                    floatEl.parentNode.removeChild(floatEl);
+                }
+            }, 750);
+        }
+
+        /**
+         * 觸發草地底板微震動
+         */
+        function triggerBoardShake() {
+            gameBoard.classList.remove('shake-board');
+            // 強制重新計算樣式以重啟動畫
+            void gameBoard.offsetWidth;
+            gameBoard.classList.add('shake-board');
+        }
+
+        /**
+         * 重置單一洞穴狀態
+         */
+        function clearHole(hole) {
+            hole.active = false;
+            hole.type = null;
+            clearTimeout(hole.hideTimer);
+            hole.el.classList.remove('active', 'whacked');
+        }
+
+        /**
+         * 更新分數顯示
+         */
+        function updateScoreUI() {
+            scoreDisplay.textContent = score;
+        }
+
+        /**
+         * 更新倒數時間顯示
+         */
+        function updateTimeUI() {
+            timeDisplay.innerHTML = `${Math.max(0, timeLeft)}<span class="text-sm font-bold ml-0.5">s</span>`;
+        }
+
+        /**
+         * 結束遊戲與結算
+         */
+        function endGame() {
+            isPlaying = false;
+            clearInterval(timerInterval);
+            clearTimeout(spawnTimeout);
+            holes.forEach(h => clearHole(h));
+
+            sfx.playGameOver();
+
+            // 檢查並儲存最高紀錄
+            let isNewRecord = false;
+            if (score > highScore) {
+                highScore = score;
+                isNewRecord = true;
+                highScoreDisplay.textContent = highScore;
+                try {
+                    localStorage.setItem(STORAGE_KEY, String(highScore));
+                } catch (e) {
+                    // 忽略無痕模式或儲存限制錯誤
+                }
+            }
+
+            // 更新結算畫面資料
+            finalScoreDisplay.textContent = score;
+            hitCountDisplay.textContent = hitCount;
+            bombCountDisplay.textContent = bombCount;
+            
+            if (isNewRecord && score > 0) {
+                newRecordBadge.classList.remove('hidden');
+                endEmoji.textContent = '🏆';
+            } else if (score >= 150) {
+                newRecordBadge.classList.add('hidden');
+                endEmoji.textContent = '🎉';
+            } else {
+                newRecordBadge.classList.add('hidden');
+                endEmoji.textContent = '🐹';
+            }
+
+            endOverlay.classList.remove('hidden');
+        }
+
+        // 啟動初始化
+        window.onload = init;
+    </script>
+</body>
+</html>
